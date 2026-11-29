@@ -1202,7 +1202,9 @@ function memberCard(m){
     +"<div class='d'><span>Set apart</span><span>"
       +(m.home?(m.setApart?"<span class='yes'>Yes</span>":"<span class='no'>No</span>"):"&mdash;")
       +"</span></div>"
-    +"<div class='mbtns'><button data-rel='"+esc(m.id)+"'>To Names</button></div></div>";
+    +"<div class='mbtns'>"+(m.loc==="pool"
+      ? "<button data-unpool='"+esc(m.id)+"'>Remove</button>"
+      : "<button data-rel='"+esc(m.id)+"'>To Names</button>")+"</div></div>";
   return "<div class='"+cls+"' draggable='true' data-mid='"+esc(m.id)+"'>"
     +"<div class='mrow'><span class='mname'>"+esc(m.name)
     +(meta?" <span class='mmeta'>"+esc(meta)+"</span>":"")+"</span>"
@@ -1505,6 +1507,15 @@ function openTwin(cid,mid){
   var any=same||MODEL.callings.filter(empty)[0];
   return any?any.id:null;
 }
+/* Remove from Names to Consider: people with a calling go back to it, people from
+   the without-callings list go back there, and manually added names are deleted. */
+function unPool(mid){
+  var m=MODEL.members[mid]; if(!m)return;
+  if(m.home){ moveMember(mid,m.home); return; }
+  if(m.gender||m.age){ moveMember(mid,"avail"); return; }
+  pushUndo(); delete MODEL.members[mid]; delete EXPANDED[mid];
+  save(); renderAll(); flash("Removed. Undo brings it back.");
+}
 function moveMember(mid,loc){
   if(!MODEL.members[mid])return;
   pushUndo();
@@ -1572,6 +1583,8 @@ document.getElementById("board").addEventListener("click",function(e){
   if(b){ doAct(b.dataset.act,b); return; }
   var rel=e.target.closest("[data-rel]");
   if(rel){ moveMember(rel.dataset.rel,"pool"); return; }
+  var up=e.target.closest("[data-unpool]");
+  if(up){ unPool(up.dataset.unpool); return; }
   var hd=e.target.closest("[data-hide]");
   if(hd){ moveMember(hd.dataset.hide,"hide"); return; }
   /* A collapsed section opens from a click anywhere on it, not just its title line. */
