@@ -46,8 +46,14 @@
   .rpt p{ margin:0 0 10px; font-size:14px; }
   .rpt ul{ margin:0 0 12px; padding-left:20px; font-size:13.5px; max-height:50vh; overflow:auto; }
   .rpt li{ margin:3px 0; }
-  .rpt li.warn{ color:#9a3412; }
-  .rpt li.ok{ color:#555; }
+  .rpt .rsec{ margin:0 0 10px; padding:8px 10px; border-radius:8px; background:#f4f5f7; }
+  .rpt .rsec h4{ margin:0 0 2px; font-size:14px; }
+  .rpt .rsec .why{ margin:0 0 4px; font-size:12.5px; color:#666; }
+  .rpt .rsec ul{ margin:0; max-height:22vh; }
+  .rpt .rsec.look{ background:#fdf0e6; } .rpt .rsec.look h4{ color:#9a3412; }
+  .rpt .rsec.dropped{ background:#fbeaea; } .rpt .rsec.dropped h4{ color:#8f2222; }
+  .rpt .rsec.done{ background:#e9f3e6; } .rpt .rsec.done h4{ color:#2f6b2a; }
+  .rpt .rchoice{ font-size:13px; color:#444; margin:6px 0 10px; display:grid; gap:4px; }
   .hbtn.go{ background:var(--accent); border-color:var(--accent); }
   .hbtn.go:hover{ background:#345d96; }
   .iconbtn{ background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.2);
@@ -194,6 +200,11 @@
     color:#23262b; min-width:0; overflow-wrap:break-word; }
   .member .chev{ color:#aab0ba; font-size:9px; transition:transform .15s; }
   .member.expanded .chev{ transform:rotate(180deg); }
+  /* Expanded cards show a clear round collapse button at the top right. */
+  .member.expanded .chev{ display:inline-flex; align-items:center; justify-content:center;
+    width:20px; height:20px; border-radius:50%; background:#2f3542; color:#fff;
+    font-size:10px; cursor:pointer; flex:none; }
+  .member.expanded .chev:hover{ background:#4a5263; }
   .member.displaced{ border-color:var(--good); }
   .member .mdetail{ display:none; margin-top:5px; padding-top:5px;
     border-top:1px solid #ebedf0; font-size:10.5px; color:#5a5f67; }
@@ -527,7 +538,7 @@
     <div id="reportBody"></div>
     <div class="mbtnrow">
       <button data-close="reportModal">Keep my plan</button>
-      <button class="ghost" id="reportDiscard">Discard plan, use LCR as-is</button>
+      <button class="ghost" id="reportDiscard">Discard my plan</button>
     </div>
   </div>
 </div>
@@ -558,6 +569,10 @@ function bmScrape(quiet){
   }
   var um=(document.body.innerText||"").match(/[^\n]*\b(?:Ward|Branch)\s*\(\s*\d+\s*\)/);
   var unit=um?um[0].trim():"My Unit";
+  /* LCR cells carry hidden column labels such as "callings.name"; strip them. */
+  function tx(el){
+    return ((el&&el.innerText)||"").replace(/^\s*callings\.[a-z]+\s*/,"").trim();
+  }
   var nodes=document.querySelectorAll("h1,h2,h3,h4,h5,table");
   var main="",sub="",orgs=[],map={};
   for(var i=0;i<nodes.length;i++){
@@ -568,11 +583,11 @@ function bmScrape(quiet){
       var cl=[];
       for(var j=0;j<rs.length;j++){
         var c=rs[j].children;
-        var nm=((c[1]&&c[1].innerText)||"").trim();
+        var nm=tx(c[1]);
         var vac=(/vacant/i.test(nm)||nm==="");
-        cl.push({calling:((c[0]&&c[0].innerText)||"").trim(),
+        cl.push({calling:tx(c[0]),
           member:vac?"":nm,vacant:vac,
-          sustained:((c[2]&&c[2].innerText)||"").trim(),
+          sustained:tx(c[2]),
           setApart:!!(c[3]&&c[3].querySelector("svg"))});
       }
       var k=main||"(Organization)";
@@ -1023,20 +1038,20 @@ function mergePlan(old,F){
   }
   function note(kind,t){ notes.push({kind:kind,text:t}); }
   Object.keys(old.members).forEach(function(id){
-    var o=old.members[id];
+    var o=old.members[id],n0=notes.length;
     if(o.loc===o.home||(!o.home&&o.loc==="avail"))return;
     var n=key(o.name),toCalling=o.loc!=="pool"&&o.loc!=="hide",fm=null;
     if(toCalling){
       var done=find(function(m){return key(m.name)===n&&m.home===o.loc;});
-      if(done){ used[done.id]=true; note("ok",o.name+" is already in "+where(o.loc)+" in LCR."); return; }
+      if(done){ used[done.id]=true; note("done",o.name+" is already in "+where(o.loc)+" in LCR."); return; }
     }
     if(o.home){
       fm=find(function(m){return key(m.name)===n&&m.home===o.home;});
       if(!fm){
         fm=find(function(m){return key(m.name)===n&&!m.home;});
-        if(fm&&!toCalling){ used[fm.id]=true; note("ok",o.name+" has already been released from "+where(o.home)+" in LCR."); return; }
-        if(fm)note("ok",o.name+" was released from "+where(o.home)+" in LCR; still planned for "+where(o.loc)+".");
-        else{ note("warn",o.name+" is no longer in "+where(o.home)+" in LCR, so the move to "+where(o.loc)+" was dropped."); return; }
+        if(fm&&!toCalling){ used[fm.id]=true; note("done",o.name+" has already been released from "+where(o.home)+" in LCR."); return; }
+        if(fm)note("kept",o.name+" was released from "+where(o.home)+" in LCR. Still planned for "+where(o.loc)+".");
+        else{ note("dropped",o.name+" is no longer in "+where(o.home)+" in LCR. The move to "+where(o.loc)+" was removed."); return; }
       }
     }else{
       fm=find(function(m){return key(m.name)===n&&!m.home;});
@@ -1046,45 +1061,79 @@ function mergePlan(old,F){
           fm=F.members[mid]={id:mid,name:o.name,sustained:"",setApart:false,home:null,loc:"pool"};
         }else{
           var has=find(function(m){return key(m.name)===n;});
-          note("warn",o.name+(has?" now has a calling in LCR ("+where(has.home)+")":" is no longer on the LCR list")
-            +", so the move to "+where(o.loc)+" was dropped.");
+          note("dropped",o.name+(has?" now has a calling in LCR ("+where(has.home)+")":" is no longer on the LCR list")
+            +". The move to "+where(o.loc)+" was removed.");
           return;
         }
       }
     }
     var loc=o.loc;
     if(toCalling&&!cById[loc]){
-      note("warn",where(loc)+" no longer exists in LCR; "+o.name+" was moved to Names to Consider.");
+      note("look",where(loc)+" no longer exists in LCR. "+o.name+" was put in Names to Consider.");
       loc="pool";
     }
     if(toCalling&&cById[loc]&&oldC[loc]){
       var was=oldC[loc].home&&old.members[oldC[loc].home],now=cById[loc].home&&F.members[cById[loc].home];
       if(now&&(!was||key(was.name)!==key(now.name)))
-        note("warn",now.name+" now holds "+where(loc)+" in LCR. "+o.name+" is still planned there too.");
+        note("look",now.name+" now holds "+where(loc)+" in LCR. "+o.name+" is still planned there too.");
     }
     used[fm.id]=true; fm.loc=loc; applied++;
+    /* Every move still in the plan gets a line, so the list adds up to the count. */
+    var noted=notes.slice(n0).some(function(x){return x.kind==="look"||x.kind==="kept";});
+    if(!noted)note("kept",o.name+": "+(o.home?where(o.home):"no calling")+" \u2192 "+where(loc)+".");
   });
   return {model:F,applied:applied,notes:notes};
 }
 
 var REPORT_KEY=STORE+".report";
 function showReport(r){
-  var warns=r.notes.filter(function(n){return n.kind==="warn";});
-  var li=function(n){return "<li class='"+n.kind+"'>"+esc(n.text)+"</li>";};
-  document.getElementById("reportBody").innerHTML="<h3>Updated from LCR</h3>"
-    +"<p>Kept <b>"+r.applied+"</b> planned move"+(r.applied===1?"":"s")+" on top of the fresh data."
-    +(warns.length?" <b>"+warns.length+"</b> need"+(warns.length===1?"s":"")+" a look:":"")+"</p>"
-    +(r.notes.length?"<ul>"+warns.map(li).join("")
-      +r.notes.filter(function(n){return n.kind!=="warn";}).map(li).join("")+"</ul>":"");
+  var by=function(k){return r.notes.filter(function(n){return k.indexOf(n.kind)>-1;});};
+  var sec=function(title,why,list,cls){
+    if(!list.length)return "";
+    return "<div class='rsec "+cls+"'><h4>"+title+" ("+list.length+")</h4><p class='why'>"+why+"</p><ul>"
+      +list.map(function(n){return "<li>"+esc(n.text)+"</li>";}).join("")+"</ul></div>";
+  };
+  /* "ok"/"warn" are kinds from reports saved by older versions. */
+  var look=by(["look","warn"]),dropped=by(["dropped"]),kept=by(["kept"]),done=by(["done","ok"]);
+  document.getElementById("reportBody").innerHTML="<h3>Fresh data from LCR</h3>"
+    +"<p>Your board now shows LCR as it is today, with your plan laid back on top. <b>"+r.applied
+    +"</b> planned move"+(r.applied===1?" is":"s are")+" still waiting to happen; each is listed below "
+    +"under <i>Needs a look</i> or <i>Still planned</i>. Moves LCR already shows are no longer part of the plan.</p>"
+    +sec("Needs a look","Still in your plan, but LCR changed underneath it.",look,"look")
+    +sec("Still planned","Not done in LCR yet. Kept in your plan.",kept,"kept")
+    +sec("Removed from your plan","These moves no longer fit what LCR shows, so they were taken out.",dropped,"dropped")
+    +sec("Already done in LCR","Nothing to do. LCR already matches, so these left your plan.",done,"done")
+    +"<div class='rchoice'><div><b>Keep my plan</b>: keep the board as shown, fresh LCR data plus your "
+    +r.applied+" planned move"+(r.applied===1?"":"s")+".</div>"
+    +"<div><b>Discard my plan</b>: show LCR exactly as it is, with no planned moves. Undo brings the plan back.</div></div>";
   show("reportModal");
 }
 function pendingReport(){
   try{ var s=localStorage.getItem(REPORT_KEY); return s?JSON.parse(s):null; }catch(e){ return null; }
 }
 
+/* Older bookmarks copied LCR's hidden cell labels ("callings.nameSmith, Ann"). */
+function stripLcrLabel(v){
+  return typeof v==="string"?v.replace(/^\s*callings\.[a-z]+\s*/,"").trim():v;
+}
+function cleanScrape(obj){
+  (obj.organizations||[]).forEach(function(o){
+    (o.subOrgs||[]).forEach(function(so){
+      (so.callings||[]).forEach(function(c){
+        c.calling=stripLcrLabel(c.calling);
+        c.member=stripLcrLabel(c.member);
+        c.sustained=stripLcrLabel(c.sustained);
+      });
+    });
+  });
+  (obj.withoutCallings||[]).forEach(function(m){
+    m.name=stripLcrLabel(m.name);
+  });
+}
 function ingest(obj,opts){
   opts=opts||{};
   if(obj&&obj.organizations){
+    cleanScrape(obj);
     if(!opts.trusted){
       var w=validateScrape(obj,MODEL);
       if(w.length&&!confirm("The LCR data looks unusual:\n\n- "+w.join("\n- ")
@@ -1152,12 +1201,11 @@ function memberCard(m){
     +"<div class='d'><span>Set apart</span><span>"
       +(m.home?(m.setApart?"<span class='yes'>Yes</span>":"<span class='no'>No</span>"):"&mdash;")
       +"</span></div>"
-    +"<div class='mbtns'><button data-rel='"+esc(m.id)+"'>To Names</button>"
-    +"<button data-hide='"+esc(m.id)+"'>Hide</button></div></div>";
+    +"<div class='mbtns'><button data-rel='"+esc(m.id)+"'>To Names</button></div></div>";
   return "<div class='"+cls+"' draggable='true' data-mid='"+esc(m.id)+"'>"
     +"<div class='mrow'><span class='mname'>"+esc(m.name)
     +(meta?" <span class='mmeta'>"+esc(meta)+"</span>":"")+"</span>"
-    +"<span class='chev'>&#9660;</span></div>"+det+"</div>";
+    +"<span class='chev' title='Expand / collapse'>&#9660;</span></div>"+det+"</div>";
 }
 function callingCard(c,dim){
   var cur=membersAt(c.id);
@@ -1440,6 +1488,22 @@ function addCalling(key){
   else MODEL.callings.push(calling);
   save(); renderAll();
 }
+/* Dropping on a filled calling uses an empty slot with the same name instead
+   (e.g. a second "Ward Missionary"), so people don't stack in one box.
+   Same sub-organization first, then anywhere in the organization. */
+function openTwin(cid,mid){
+  var c=MODEL.callings.filter(function(x){return x.id===cid;})[0];
+  if(!c)return null;
+  var busy=membersAt(cid).some(function(m){return m.id!==mid;});
+  if(!busy)return null;
+  var empty=function(x){
+    return x.id!==cid&&x.org===c.org&&x.name===c.name
+      &&!membersAt(x.id).some(function(m){return m.id!==mid;});
+  };
+  var same=MODEL.callings.filter(function(x){return empty(x)&&x.sub===c.sub;})[0];
+  var any=same||MODEL.callings.filter(empty)[0];
+  return any?any.id:null;
+}
 function moveMember(mid,loc){
   if(!MODEL.members[mid])return;
   pushUndo();
@@ -1488,6 +1552,8 @@ document.getElementById("board").addEventListener("drop",function(e){
   if(!z||!DRAG_ID)return;
   e.preventDefault();
   var loc=z.classList.contains("dropzone")?z.dataset.loc:z.dataset.cid;
+  var alt=z.classList.contains("dropzone")?null:openTwin(loc,DRAG_ID);
+  if(alt){ loc=alt; flash("Placed in an open slot of the same calling."); }
   moveMember(DRAG_ID,loc);
   DRAG_ID=null;
 });
