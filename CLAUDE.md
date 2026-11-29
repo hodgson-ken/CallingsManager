@@ -43,7 +43,7 @@ navigate):
   - `callings`: array of `{id, org, sub, name, home}` where `home` is the id of the
     original occupant (or `null` for vacant).
   - `members`: keyed by id; each has `{id, name, sustained, setApart, home, loc}`.
-    `loc` is a calling id, or `"pool"` (Names to Consider), or `"hide"`.
+    `loc` is a calling id, or `"pool"` (Holding Area), or `"hide"`.
 - **persistence** — `localStorage` autosave + explicit Save/Open `.json` project file.
 - **ingest** — accepts either a fresh scrape (`obj.organizations`) or a saved project
   (`obj.callings && obj.members`).

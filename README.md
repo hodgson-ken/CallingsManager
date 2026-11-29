@@ -13,12 +13,14 @@ the LCR JSON endpoint it depended on.
   No copy and paste when the tool is opened from a web address.
 - **Members Without Callings** — a filterable list (gender, age range) to drag into
   vacancies. Collapsed by default.
-- **Names to Consider** pool — drag people in or add them manually, then drag them onto
+- **Holding Area** — drag people in or add them manually, then drag them onto
   callings to propose changes. Can be pinned as a narrow left side panel or a sticky
   top bar, so it stays in view while you scroll.
 - **Hide** bin for setting people aside.
 - **Time in calling** (clock menu) — colours every member by how long they've served
   (on by default), or shows only callings held 2+, 3+ or 5+ years.
+- **Status on each change** — Considering, Approved (ready to enter in LCR) or On hold.
+  Shown as a pill on the card, counted in Changes. Cleared once LCR shows the change.
 - **Changes view** — a visual board of just the proposed changes, printable.
 - **Re-import keeps your plan** — a fresh LCR pull is merged under your planned moves.
   A report lists anything that no longer fits (e.g. someone already released), with an

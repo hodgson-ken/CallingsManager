@@ -183,6 +183,16 @@
     border-radius:11px; padding:5px; position:relative; }
   .calling.dragover{ outline:2px dashed var(--accent); outline-offset:1px; }
   .calling.changed{ background:#d8eede; box-shadow:inset 3px 0 0 var(--good); }
+  .calling.changed.st-approved{ background:#c9e8cf; box-shadow:inset 3px 0 0 #1f7a35, 0 0 0 1.5px #1f7a35; }
+  .calling.changed.st-hold{ background:#e6e7ea; box-shadow:inset 3px 0 0 #9aa0a8; }
+  .calling.changed.st-hold .member{ opacity:.6; }
+  .mst{ text-align:center; margin:2px 0 3px; }
+  .stpill{ font:700 9.5px var(--lato); border-radius:10px; padding:1px 8px; cursor:pointer;
+    border:1px solid #9fb8a6; background:#fff; color:#3f6b4b; line-height:1.5; }
+  .stpill.st-approved{ background:#1f7a35; border-color:#1f7a35; color:#fff; }
+  .stpill.st-hold{ background:#d3d5da; border-color:#b3b7be; color:#4a4e55; }
+  .cv-st{ font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:#3f6b4b; }
+  .cv-approved .cv-st{ color:#1f7a35; } .cv-hold{ opacity:.65; } .cv-hold .cv-st{ color:#6b7079; }
   .calling-name{ font-size:9.5px; font-weight:700; color:#3b4048; text-align:center;
     line-height:1.16; min-height:24px; display:flex; align-items:flex-end;
     justify-content:center; margin-bottom:4px; }
@@ -206,6 +216,8 @@
     font-size:10px; cursor:pointer; flex:none; }
   .member.expanded .chev:hover{ background:#4a5263; }
   .member.displaced{ border-color:var(--good); }
+  .member .mfrom{ text-align:center; font-size:10px; color:#6b7079; line-height:1.25;
+    margin-top:1px; overflow-wrap:break-word; }
   .member .mdetail{ display:none; margin-top:5px; padding-top:5px;
     border-top:1px solid #ebedf0; font-size:10.5px; color:#5a5f67; }
   .member.expanded .mdetail{ display:block; }
@@ -416,7 +428,7 @@
           <button data-act="zoom" data-v="1" class="chk">Normal</button>
           <button data-act="zoom" data-v="1.25" class="chk">Large</button>
           <button data-act="zoom" data-v="1.5" class="chk">Extra large</button>
-          <div class="mhead">Pin Names to Consider</div>
+          <div class="mhead">Pin Holding Area</div>
           <button data-act="pin" data-v="off" class="chk">Off</button>
           <button data-act="pin" data-v="side" class="chk">Side panel</button>
           <button data-act="pin" data-v="top" class="chk">Top</button>
@@ -531,6 +543,13 @@
   <button data-act="pin" data-v="off" class="chk">Off</button>
   <button data-act="pin" data-v="side" class="chk">Side panel</button>
   <button data-act="pin" data-v="top" class="chk">Top</button>
+</div>
+
+<div class="printmenu pinmenu" id="statusMenu">
+  <div class="mhead" style="border-top:0;margin-top:0">Status</div>
+  <button data-act="setstatus" data-v="considering" class="chk">Considering</button>
+  <button data-act="setstatus" data-v="approved" class="chk">Approved &mdash; ready for LCR</button>
+  <button data-act="setstatus" data-v="hold" class="chk">On hold</button>
 </div>
 
 <div id="reportModal" class="modal hidden">
@@ -844,7 +863,22 @@ var EXPANDED={},COLLAPSED={},HIDECOLLAPSED=false,DRAG_ID=null,SEARCH="";
 var SEP="␟";
 var UNDO=[],REDO=[],MAX_UNDO=50;
 
-function newModel(){ return {unit:"",loadedAt:"",callings:[],members:{},seq:0}; }
+function newModel(){ return {unit:"",loadedAt:"",callings:[],members:{},seq:0,status:{}}; }
+/* Plan status per changed calling: "considering" (default, not stored), "approved"
+   (decided; ready to enter in LCR) or "hold". Once LCR shows the change, the calling
+   is no longer changed and its status is dropped. */
+var STATUS_LABEL={considering:"Considering",approved:"\u2713 Approved",hold:"On hold"};
+function getStatus(cid){ return (MODEL.status&&MODEL.status[cid])||"considering"; }
+function statusPill(cid){
+  var st=getStatus(cid);
+  return "<button type='button' class='stpill st-"+st+"' data-act='statusmenu' data-cid='"+esc(cid)
+    +"' title='Set status'>"+STATUS_LABEL[st]+"</button>";
+}
+function pruneStatus(){
+  if(!MODEL.status){ MODEL.status={}; return; }
+  var ch={}; changedCallings().forEach(function(c){ ch[c.id]=1; });
+  Object.keys(MODEL.status).forEach(function(k){ if(!ch[k])delete MODEL.status[k]; });
+}
 function buildModel(scraped){
   var M=newModel();
   M.unit=scraped.unit||"";
@@ -959,7 +993,7 @@ function updateUndoButtons(){
 }
 
 /* ====================== persistence ======================================= */
-function save(){ try{ localStorage.setItem(STORE,JSON.stringify(MODEL)); }catch(e){} }
+function save(){ pruneStatus(); try{ localStorage.setItem(STORE,JSON.stringify(MODEL)); }catch(e){} }
 function load(){
   try{
     var s=localStorage.getItem(STORE);
@@ -1031,8 +1065,9 @@ function mergePlan(old,F){
     return null;
   }
   function where(loc){
-    if(loc==="pool")return "Names to Consider";
+    if(loc==="pool")return "the Holding Area";
     if(loc==="hide")return "Hidden";
+    if(loc==="out")return "released";
     var c=cById[loc]||oldC[loc];
     return c?c.name+(c.sub?" ("+c.sub+")":""):"a calling";
   }
@@ -1040,7 +1075,7 @@ function mergePlan(old,F){
   Object.keys(old.members).forEach(function(id){
     var o=old.members[id],n0=notes.length;
     if(o.loc===o.home||(!o.home&&o.loc==="avail"))return;
-    var n=key(o.name),toCalling=o.loc!=="pool"&&o.loc!=="hide",fm=null;
+    var n=key(o.name),toCalling=o.loc!=="pool"&&o.loc!=="hide"&&o.loc!=="out",fm=null;
     if(toCalling){
       var done=find(function(m){return key(m.name)===n&&m.home===o.loc;});
       if(done){ used[done.id]=true; note("done",o.name+" is already in "+where(o.loc)+" in LCR."); return; }
@@ -1069,7 +1104,7 @@ function mergePlan(old,F){
     }
     var loc=o.loc;
     if(toCalling&&!cById[loc]){
-      note("look",where(loc)+" no longer exists in LCR. "+o.name+" was put in Names to Consider.");
+      note("look",where(loc)+" no longer exists in LCR. "+o.name+" was put in the Holding Area.");
       loc="pool";
     }
     if(toCalling&&cById[loc]&&oldC[loc]){
@@ -1082,6 +1117,8 @@ function mergePlan(old,F){
     var noted=notes.slice(n0).some(function(x){return x.kind==="look"||x.kind==="kept";});
     if(!noted)note("kept",o.name+": "+(o.home?where(o.home):"no calling")+" \u2192 "+where(loc)+".");
   });
+  F.status={};
+  Object.keys(old.status||{}).forEach(function(k){ if(cById[k])F.status[k]=old.status[k]; });
   return {model:F,applied:applied,notes:notes};
 }
 
@@ -1190,6 +1227,13 @@ function renderAll(){
 function matchSearch(text){
   return !SEARCH || String(text||"").toLowerCase().indexOf(SEARCH)>-1;
 }
+/* In the Holding Area or Hide, say which calling a released member came from. */
+function fromLine(m){
+  if(!m.home||(m.loc!=="pool"&&m.loc!=="hide"))return "";
+  var c=MODEL.callings.filter(function(x){return x.id===m.home;})[0];
+  return c?"<div class='mfrom'>from "+esc(c.name)+"</div>"
+    +(callingChanged(c)?"<div class='mst'>"+statusPill(c.id)+"</div>":""):"";
+}
 function memberCard(m){
   var bucket=tenureBucket(m.sustained);
   var displaced=(m.home&&m.loc!==m.home)||(!m.home);
@@ -1203,21 +1247,24 @@ function memberCard(m){
       +(m.home?(m.setApart?"<span class='yes'>Yes</span>":"<span class='no'>No</span>"):"&mdash;")
       +"</span></div>"
     +"<div class='mbtns'>"+(m.loc==="pool"
-      ? "<button data-unpool='"+esc(m.id)+"'>Remove</button>"
-      : "<button data-rel='"+esc(m.id)+"'>To Names</button>")+"</div></div>";
+      ? (m.home?"<button data-back='"+esc(m.id)+"'>Back to calling</button>":"")
+        +"<button data-unpool='"+esc(m.id)+"'>Remove</button>"
+      : "<button data-rel='"+esc(m.id)+"'>Move to Holding Area</button>")+"</div></div>";
   return "<div class='"+cls+"' draggable='true' data-mid='"+esc(m.id)+"'>"
     +"<div class='mrow'><span class='mname'>"+esc(m.name)
     +(meta?" <span class='mmeta'>"+esc(meta)+"</span>":"")+"</span>"
-    +"<span class='chev' title='Expand / collapse'>&#9660;</span></div>"+det+"</div>";
+    +"<span class='chev' title='Expand / collapse'>&#9660;</span></div>"+fromLine(m)+det+"</div>";
 }
 function callingCard(c,dim){
   var cur=membersAt(c.id);
-  var cls="calling"+(callingChanged(c)?" changed":"")+(dim?" dim":"");
+  var chg=callingChanged(c);
+  var cls="calling"+(chg?" changed st-"+getStatus(c.id):"")+(dim?" dim":"");
   var inner=cur.length
     ? "<div class='slot'>"+cur.map(memberCard).join("")+"</div>"
     : "<div class='vacant'>Vacant</div>";
   return "<div class='"+cls+"' data-cid='"+esc(c.id)+"'>"
-    +"<div class='calling-name'>"+esc(c.name)+"</div>"+inner+"</div>";
+    +"<div class='calling-name'>"+esc(c.name)+"</div>"
+    +(chg?"<div class='mst'>"+statusPill(c.id)+"</div>":"")+inner+"</div>";
 }
 function renderBoard(){
   var board=document.getElementById("board");
@@ -1228,7 +1275,7 @@ function renderBoard(){
       +"<ol class='steps'>"
       +"<li><b>Bring in your ward.</b> One bookmark reads your callings from LCR.</li>"
       +"<li><b>Plan by dragging.</b> Move people between callings, into vacancies, or to "
-      +"Names to Consider. Undo anytime.</li>"
+      +"the Holding Area. Undo anytime.</li>"
       +"<li><b>Review and print.</b> See only the proposed changes, ready for bishopric meeting.</li>"
       +"</ol>"
       +"<p class='priv'>&#128274; Private: ward data stays in this browser on this computer. "
@@ -1254,7 +1301,7 @@ function renderBoard(){
   /* names-to-consider pool */
   var pool=membersAt("pool");
   html+="<div class='dropzone pool' data-loc='pool'>"
-    +"<div class='dz-title'>Names to Consider <span class='count'>"+pool.length+"</span>"
+    +"<div class='dz-title'>Holding Area <span class='count'>"+pool.length+"</span>"
     +pinButton()+"</div>"
     +"<div class='dz-body'><div class='members-row'>"
     +(pool.length?pool.map(memberCard).join("")
@@ -1351,6 +1398,7 @@ function renderAvailList(){
 }
 
 /* ====================== interactions ====================================== */
+var STATUS_CID=null;
 function doAct(act,el){
   if(act!=="datamenu")document.getElementById("dataMenu").classList.remove("open");
   if(act==="datamenu"){ toggleMenu("dataMenu"); }
@@ -1381,6 +1429,26 @@ function doAct(act,el){
   else if(act==="cols"){ setLayout("cols",el.dataset.v); }
   else if(act==="zoom"){ setLayout("zoom",el.dataset.v); }
   else if(act==="pin"){ document.getElementById("pinMenu").classList.remove("open"); setLayout("pin",el.dataset.v); }
+  else if(act==="statusmenu"){
+    var sm=document.getElementById("statusMenu");
+    if(sm.classList.contains("open")&&STATUS_CID===el.dataset.cid){ sm.classList.remove("open"); return; }
+    STATUS_CID=el.dataset.cid;
+    Array.prototype.forEach.call(sm.querySelectorAll("[data-v]"),function(b){
+      b.classList.toggle("on",b.dataset.v===getStatus(STATUS_CID));
+    });
+    sm.classList.add("open");
+    var sr=el.getBoundingClientRect();
+    sm.style.top=Math.min(sr.bottom+4,window.innerHeight-sm.offsetHeight-8)+"px";
+    sm.style.left=Math.max(8,Math.min(sr.left,window.innerWidth-sm.offsetWidth-8))+"px";
+  }
+  else if(act==="setstatus"){
+    document.getElementById("statusMenu").classList.remove("open");
+    if(!STATUS_CID||getStatus(STATUS_CID)===el.dataset.v)return;
+    pushUndo();
+    if(!MODEL.status)MODEL.status={};
+    if(el.dataset.v==="considering")delete MODEL.status[STATUS_CID]; else MODEL.status[STATUS_CID]=el.dataset.v;
+    save(); renderAll();
+  }
   else if(act==="pinmenu"){
     var pm=document.getElementById("pinMenu");
     if(pm.classList.toggle("open")){
@@ -1427,7 +1495,7 @@ function applyLayout(){
 }
 function pinButton(){
   return "<button class='pinbtn"+(LAYOUT.pin!=="off"?" on":"")+"' data-act='pinmenu'"
-    +" title='Keep this list in view while you scroll' aria-label='Pin Names to Consider' aria-haspopup='true'>"
+    +" title='Keep this list in view while you scroll' aria-label='Pin Holding Area' aria-haspopup='true'>"
     +"<svg viewBox='0 0 24 24'><path d='M16 3H8v2h1v6l-3 3v2h5v6h2v-6h5v-2l-3-3V5h1z'/></svg></button>";
 }
 /* Pinned list sits just under the sticky header. Lengths inside the zoomed board get scaled, so divide. */
@@ -1440,6 +1508,10 @@ function updatePinTop(){
     document.documentElement.style.setProperty("--pinw",(pool.getBoundingClientRect().width/z+14)+"px");
 }
 window.addEventListener("resize",updatePinTop);
+document.getElementById("statusMenu").addEventListener("click",function(e){
+  var b=e.target.closest("[data-act]"); if(b)doAct(b.dataset.act,b);
+});
+window.addEventListener("scroll",function(){ document.getElementById("statusMenu").classList.remove("open"); },{passive:true});
 document.getElementById("pinMenu").addEventListener("click",function(e){
   var b=e.target.closest("[data-act]"); if(b)doAct(b.dataset.act,b);
 });
@@ -1474,7 +1546,7 @@ function addMember(){
   var mid="m"+(MODEL.seq++);
   MODEL.members[mid]={id:mid,name:name,sustained:"",setApart:false,home:null,loc:"pool"};
   save(); renderAll();
-  flash("Added "+name+" to Names to Consider.");
+  flash("Added "+name+" to the Holding Area.");
 }
 function addCalling(key){
   var parts=key.split(SEP),org=parts[0],sub=parts[1]||"";
@@ -1507,11 +1579,12 @@ function openTwin(cid,mid){
   var any=same||MODEL.callings.filter(empty)[0];
   return any?any.id:null;
 }
-/* Remove from Names to Consider: people with a calling go back to it, people from
-   the without-callings list go back there, and manually added names are deleted. */
+/* Remove from the Holding Area. A released member stays released but leaves the
+   board (loc "out"): the release still shows in Changes; "Back to calling" or Undo restores.
+   People from the without-callings list go back there; manually added names are deleted. */
 function unPool(mid){
   var m=MODEL.members[mid]; if(!m)return;
-  if(m.home){ moveMember(mid,m.home); return; }
+  if(m.home){ moveMember(mid,"out"); flash("Removed from the Holding Area. Still released."); return; }
   if(m.gender||m.age){ moveMember(mid,"avail"); return; }
   pushUndo(); delete MODEL.members[mid]; delete EXPANDED[mid];
   save(); renderAll(); flash("Removed. Undo brings it back.");
@@ -1583,6 +1656,8 @@ document.getElementById("board").addEventListener("click",function(e){
   if(b){ doAct(b.dataset.act,b); return; }
   var rel=e.target.closest("[data-rel]");
   if(rel){ moveMember(rel.dataset.rel,"pool"); return; }
+  var bk=e.target.closest("[data-back]");
+  if(bk){ var bm=MODEL.members[bk.dataset.back]; if(bm&&bm.home)moveMember(bm.id,bm.home); return; }
   var up=e.target.closest("[data-unpool]");
   if(up){ unPool(up.dataset.unpool); return; }
   var hd=e.target.closest("[data-hide]");
@@ -1646,6 +1721,8 @@ document.getElementById("searchClear").addEventListener("click",function(){
 document.addEventListener("click",function(e){
   if(!e.target.closest("#printWrap"))
     document.getElementById("printMenu").classList.remove("open");
+  if(!e.target.closest("#statusMenu,.stpill"))
+    document.getElementById("statusMenu").classList.remove("open");
   if(!e.target.closest("#pinMenu,.pinbtn"))
     document.getElementById("pinMenu").classList.remove("open");
   if(!e.target.closest("#layoutWrap"))
@@ -1776,7 +1853,8 @@ function buildChangesBoard(){
     list.forEach(function(c){
       var cur=membersAt(c.id);
       var was=c.home&&MODEL.members[c.home]?MODEL.members[c.home].name:"";
-      h+="<div class='cv-card'><div class='cv-calling'>"+esc(c.name)+"</div>"
+      h+="<div class='cv-card cv-"+getStatus(c.id)+"'><div class='cv-st'>"+STATUS_LABEL[getStatus(c.id)]+"</div>"
+        +"<div class='cv-calling'>"+esc(c.name)+"</div>"
         +(c.sub?"<div class='cv-sub'>"+esc(c.sub)+"</div>":"")
         +"<div class='cv-was'>"+(was?"<s>"+esc(was)+"</s>":"Was vacant")+"</div>"
         +"<div class='cv-arrow'>&darr;</div>"
@@ -1786,7 +1864,7 @@ function buildChangesBoard(){
     });
     h+="</div></section>";
   });
-  var extras=[["Names to Consider",membersAt("pool")],["Hidden",membersAt("hide")]];
+  var extras=[["Holding Area",membersAt("pool")],["Hidden",membersAt("hide")]];
   extras.forEach(function(x){
     if(!x[1].length)return;
     h+="<section class='cv-org cv-extra'><h2>"+x[0]+"</h2><div class='cv-chips'>"
@@ -1799,10 +1877,12 @@ function buildChangesBoard(){
   return h;
 }
 function changesHeading(){
-  var n=changedCallings().length;
+  var ch=changedCallings(),n=ch.length,cnt={considering:0,approved:0,hold:0};
+  ch.forEach(function(c){ cnt[getStatus(c.id)]++; });
   return "<h1 class='cv-title'>"+esc(MODEL.unit||"Ward")+" &mdash; Proposed Calling Changes</h1>"
     +"<p class='cv-meta'>As of "+esc(new Date().toLocaleDateString())+" &middot; "+n
-    +" calling"+(n===1?"":"s")+" changed</p>";
+    +" calling"+(n===1?"":"s")+" changed &middot; "+cnt.approved+" approved, "
+    +cnt.considering+" considering, "+cnt.hold+" on hold</p>";
 }
 function buildPrintChanges(){
   return changesHeading()+buildChangesBoard();
