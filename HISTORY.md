@@ -193,6 +193,34 @@ Work after the handoff, driven by real use in bishopric planning. Roughly in ord
 - **Collapsed sections** (Members Without Callings, Hide) open from a click anywhere.
 - **History cleanup.** Commits that contained the old URL-import code and a real ward
   name were removed from the git history.
+- **Commit attribution.** Co-author lines were removed from every commit, and commits
+  now use the GitHub private (noreply) address so no personal email is public.
+- **Tab icon.** An inline SVG favicon: a dark tile with six pastel masonry columns,
+  echoing the board. No extra file or request.
+- **Card collapse.** Expanded member cards show a round collapse button; the per-card
+  Hide button was removed because it was easy to hit by mistake.
+- **LCR label keys.** LCR sometimes renders untranslated keys inside cells
+  ("callings.nameSmith, Ann", "…Specialistcallings.custom.calling.capitalized") when
+  the page is scraped before its translations load. Both the bookmark and the import
+  strip any `callings.*` key.
+- **Clearer re-import report.** Items are grouped as *Needs a look*, *Still planned*,
+  *Removed from your plan* and *Already done in LCR*. Every move still waiting is
+  listed, so the list adds up to the count. Buttons are *Keep my plan* / *Discard my
+  plan*, each explained.
+- **No stale copies.** The web server sends `Cache-Control: no-cache` for the tool page,
+  after a cached old version showed the old report.
+- **Open slots first.** Dropping someone on a filled calling uses an empty slot with the
+  same name (e.g. a second Ward Missionary) instead of stacking two people in one box.
+- **Holding Area** (renamed from Names to Consider). Cards elsewhere offer *Move to
+  Holding Area*. Cards in it show which calling they came from and offer *Remove*
+  (a released member stays released but leaves the board; a hand-added name is
+  deleted; a without-callings member returns to that list) and *Back to calling*.
+- **Plan status.** Each changed calling carries a status: *Considering* (default),
+  *Approved* (decided, ready to enter in LCR) or *On hold* (parked). A pill on the
+  card opens a menu; Changes and the printout show and count statuses. Statuses
+  survive a re-pull and drop off once LCR shows the change. Extended, sustained and
+  set-apart steps were left out on purpose: LCR already tracks them once a change is
+  entered, and this ward's clerk doesn't use LCR's proposed-callings feature.
 
 The tool is also hosted as a static page on the user's own web server, which is what
 makes one-click import possible; it still sends no data anywhere.
@@ -204,7 +232,7 @@ makes one-click import possible; it still sends no data anywhere.
 - Between-pulls tracking is now partly covered by merge on re-import (the plan survives
   a fresh pull and conflicts are reported). A separate "what changed in LCR since last
   pull" view is still not built.
-- Ideas raised but not built: per-change status (proposed → sustained → set apart),
+- Ideas raised but not built: linking the two statuses of a calling-to-calling move,
   private notes on a change, a sustaining/release script, flags for members with
   several callings, and an encrypted project file for sharing with counselors.
 - The diagnosis in `callingmanager-fix-notes.md` should reach jds580s (forum post #28
