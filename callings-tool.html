@@ -571,7 +571,7 @@ function bmScrape(quiet){
   var unit=um?um[0].trim():"My Unit";
   /* LCR cells carry hidden column labels such as "callings.name"; strip them. */
   function tx(el){
-    return ((el&&el.innerText)||"").replace(/^\s*callings\.[a-z]+\s*/,"").trim();
+    return ((el&&el.innerText)||"").replace(/\s*callings(?:\.[a-z]+)+\s*/g," ").trim();
   }
   var nodes=document.querySelectorAll("h1,h2,h3,h4,h5,table");
   var main="",sub="",orgs=[],map={};
@@ -1112,9 +1112,10 @@ function pendingReport(){
   try{ var s=localStorage.getItem(REPORT_KEY); return s?JSON.parse(s):null; }catch(e){ return null; }
 }
 
-/* Older bookmarks copied LCR's hidden cell labels ("callings.nameSmith, Ann"). */
+/* LCR sometimes shows untranslated label keys in cells, e.g. "callings.nameSmith, Ann"
+   or "Technology Specialistcallings.custom.calling.capitalized". Strip them. */
 function stripLcrLabel(v){
-  return typeof v==="string"?v.replace(/^\s*callings\.[a-z]+\s*/,"").trim():v;
+  return typeof v==="string"?v.replace(/\s*callings(?:\.[a-z]+)+\s*/g," ").trim():v;
 }
 function cleanScrape(obj){
   (obj.organizations||[]).forEach(function(o){
